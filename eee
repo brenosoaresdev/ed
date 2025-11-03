@@ -1,0 +1,77 @@
+#include <stdio.h>
+#define MAX_PROCESSOS 100
+
+typedef struct {
+    int janela_criacao;
+    int id;
+    int janelas_necessarias;
+    int progresso;
+    int criado;
+    int finalizado;
+} Processo;
+
+typedef struct {
+    int indices[MAX_PROCESSOS];
+    int ini, fim;
+} Fila;
+
+void inicializa_fila(Fila *f) { f->ini = 0; f->fim = 0; }
+int fila_vazia(Fila *f) { return f->ini == f->fim; }
+void enfileira(Fila *f, int idx) { f->indices[f->fim++] = idx; }
+int desenfileira(Fila *f) { return f->indices[f->ini++]; }
+
+int main() {
+    Processo processos[MAX_PROCESSOS];
+    int n = 0;
+
+    printf("Digite os processos no formato: janela_criacao id janelas_necessarias\n");
+    printf("Digite 0 0 0 para encerrar a entrada\n");
+
+    while (1) {
+        int jc, id, jn;
+        scanf("%d %d %d", &jc, &id, &jn);
+        if (jc == 0 && id == 0 && jn == 0)
+            break;
+        processos[n].janela_criacao = jc;
+        processos[n].id = id;
+        processos[n].janelas_necessarias = jn;
+        processos[n].progresso = 0;
+        processos[n].criado = 0;
+        processos[n].finalizado = 0;
+        n++;
+        if (n >= MAX_PROCESSOS) {
+            printf("Limite maximo de processos atingido\n");
+            break;
+        }
+    }
+
+    Fila fila;
+    inicializa_fila(&fila);
+    int todos_finalizados = 0, janela = 1;
+    while (!todos_finalizados) {
+        if (!fila_vazia(&fila)) {
+            int idx = desenfileira(&fila);
+            processos[idx].progresso++;
+            printf("Janela: %03d | ESCALONAMENTO | Process ID: %d | Progresso: %d/%d\n",
+                   janela, processos[idx].id, processos[idx].progresso, processos[idx].janelas_necessarias);
+            if (processos[idx].progresso < processos[idx].janelas_necessarias)
+                enfileira(&fila, idx);
+            else
+                processos[idx].finalizado = 1;
+        }
+        for (int i = 0; i < n; i++) {
+            if (!processos[i].criado && processos[i].janela_criacao == janela) {
+                printf("Janela: %03d | NOVO PROCESSO | Process ID: %d | Janelas necessárias: %d\n",
+                       janela, processos[i].id, processos[i].janelas_necessarias);
+                enfileira(&fila, i);
+                processos[i].criado = 1;
+            }
+        }
+        todos_finalizados = 1;
+        for (int i = 0; i < n; i++)
+            if (!processos[i].finalizado)
+                todos_finalizados = 0;
+        janela++;
+    }
+    return 0;
+}
