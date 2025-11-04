@@ -1,0 +1,150 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define MAX_PROCESSOS 100
+
+typedef struct {
+    int id;                     
+    int janela_criacao;         
+    int janelas_necessarias;    
+    int progresso;              
+    int finalizado;             
+} Processo;
+
+typedef struct {
+    int indices[MAX_PROCESSOS];
+    int ini;
+    int fim;
+    int tamanho;
+} Fila;
+
+void inicializa_fila(Fila *f) {
+    f->ini = 0;
+    f->fim = 0;
+    f->tamanho = 0;
+}
+
+int fila_vazia(Fila *f) {
+    return f->tamanho == 0;
+}
+
+void enfileira(Fila *f, int idx) {
+    if (f->tamanho < MAX_PROCESSOS) {
+        f->indices[f->fim] = idx;
+        f->fim = (f->fim + 1) % MAX_PROCESSOS;
+        f->tamanho++;
+    }
+}
+
+int desenfileira(Fila *f) {
+    if (!fila_vazia(f)) {
+        int idx = f->indices[f->ini];
+        f->ini = (f->ini + 1) % MAX_PROCESSOS;
+        f->tamanho--;
+        return idx;
+    }
+    return -1;
+}
+
+int carregar_processos(Processo processos[], int max_proc, const char *nome_arquivo) {
+    FILE *arquivo = fopen(nome_arquivo, "r");
+    
+    if (arquivo == NULL) {
+        printf("ERRO: Nao foi possivel abrir o arquivo '%s'.\n", nome_arquivo);
+        return 0;
+    }
+
+    int n = 0;
+    while (n < max_proc && fscanf(arquivo, "%d %d %d",
+                                  &processos[n].janela_criacao,
+                                  &processos[n].id,
+                                  &processos[n].janelas_necessarias) == 3) {
+        processos[n].progresso = 0;     
+        processos[n].finalizado = 0;
+        n++;
+    }
+
+    fclose(arquivo);
+    return n;
+}
+
+int main(int argc, char *argv[]) {
+    
+    if (argc != 2) {
+        printf("Uso: %s <nome_do_arquivo_de_entrada>\n", argv[0]);
+        return 1;
+    }
+
+    const char *nome_arquivo = argv[1];
+    
+    Processo processos[MAX_PROCESSOS];
+    Fila fila_prontos;
+    inicializa_fila(&fila_prontos);
+
+    int n_processos = carregar_processos(processos, MAX_PROCESSOS, nome_arquivo);
+    
+    if (n_processos == 0) {
+        printf("Simulacao encerrada. Nenhum processo carregado ou erro de leitura.\n");
+        return 1;
+    }
+
+    int janela_atual = 1;
+    int processos_terminados = 0;
+
+    printf("\n--- INICIO DA SIMULACAO ROUND-ROBIN ---\n");
+    
+    while (processos_terminados < n_processos) {
+        
+        int atividade_na_janela = 0;
+
+        // 1. EXECUCAO
+        if (!fila_vazia(&fila_prontos)) {
+            int idx_processo = desenfileira(&fila_prontos);
+            
+            processos[idx_processo].progresso++; 
+            atividade_na_janela = 1;
+            
+            printf("Janela: %03d | ESCALONAMENTO | Process ID: %d | Progresso: %d/%d\n",
+                   janela_atual, 
+                   processos[idx_processo].id, 
+                   processos[idx_processo].progresso, 
+                   processos[idx_processo].janelas_necessarias);
+
+            if (processos[idx_processo].progresso == processos[idx_processo].janelas_necessarias) {
+                processos[idx_processo].finalizado = 1;
+                processos_terminados++; 
+            } else {
+                enfileira(&fila_prontos, idx_processo);
+            }
+        }
+
+        // 2. CRIACAO
+        for (int i = 0; i < n_processos; i++) {
+            if (processos[i].janela_criacao == janela_atual && processos[i].progresso == 0) {
+                atividade_na_janela = 1;
+                
+                printf("Janela: %03d | NOVO PROCESSO | Process ID: %d | Janelas necessarias: %d\n",
+                       janela_atual, 
+                       processos[i].id, 
+                       processos[i].janelas_necessarias);
+                
+                enfileira(&fila_prontos, i);
+            }
+        }
+        
+        if (!atividade_na_janela && processos_terminados == n_processos) break;
+
+        janela_atual++;
+        
+        if (janela_atual > 10000) { 
+             printf("\nAVISO: Loop de simulacao excedeu 10000 janelas. Encerrando.\n");
+             break;
+        }
+    }
+
+    printf("\n--- SIMULACAO FINALIZADA ---\n");
+    printf("Total de processos: %d. Terminado na Janela %03d.\n", n_processos, janela_atual - 1);
+
+    return 0;
+}
